@@ -1,0 +1,32 @@
+name: PrivacyDiff checks
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -v
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y strace apparmor apparmor-utils
+      - if: runner.os == 'Linux'
+        run: python -m privacydiff acceptance --directory build/ci-observation
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = "Y" ]; then
+            python -m privacydiff acceptance --directory build/ci-enforcement --apparmor
+          else
+            echo '::warning::AppArmor kernel support unavailable; enforcement was not tested'
+          fi
+      - if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: privacydiff-linux-evidence
+          path: build/
