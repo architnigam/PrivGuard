@@ -39,9 +39,10 @@ def run(contract, destination, timeout, apparmor=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     trace = destination.with_suffix('.strace')
     command = contract['command']
+    verified_label = None
     if apparmor:
         from .diagnostics import require_profile
-        require_profile(apparmor)
+        verified_label = require_profile(apparmor)
         if not shutil.which('aa-exec'):
             raise ValueError('aa-exec is required for restricted runs')
         command = ['aa-exec', '-p', apparmor, '--', *command]
@@ -88,6 +89,7 @@ def run(contract, destination, timeout, apparmor=None):
     report = evaluate(contract, events, warnings + parsed_warnings, code, elapsed)
     report['mode'] = 'live AppArmor' if apparmor else 'live observation'
     report['apparmor_profile'] = apparmor
+    report['apparmor_label'] = verified_label
     report['enforcement'] = 'enforce profile verified before launch' if apparmor else 'observation only'
     report['command'] = contract['command']
     report['root'] = contract['root']

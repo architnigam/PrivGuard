@@ -91,6 +91,29 @@ class ContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not active in enforce mode'):
                 require_profile('privacydiff-test')
 
+    def test_enforcing_profile_with_unconfined_stack_is_accepted(self):
+        for label in ('privacydiff-test (enforce)',
+                      'privacydiff-test//&unconfined (enforce)',
+                      'unconfined//&privacydiff-test (enforce)'):
+            with self.subTest(label=label):
+                result = subprocess.CompletedProcess([], 0, label + '\n', '')
+                with patch('privacydiff.diagnostics.doctor', return_value={'restriction_ready': True}), patch('subprocess.run', return_value=result):
+                    self.assertEqual(require_profile('privacydiff-test'), label)
+
+    def test_invalid_profile_stacks_are_rejected(self):
+        for label, code in (('privacydiff-test//&unconfined (complain)', 0),
+                            ('privacydiff-test//&unconfined (mixed)', 0),
+                            ('unconfined', 0),
+                            ('privacydiff-test-other//&unconfined (enforce)', 0),
+                            ('privacydiff-test//&unexpected (enforce)', 0),
+                            ('privacydiff-test (enforce)\nunconfined', 0),
+                            ('privacydiff-test (enforce)', 1)):
+            with self.subTest(label=label, code=code):
+                result = subprocess.CompletedProcess([], code, label + '\n', '')
+                with patch('privacydiff.diagnostics.doctor', return_value={'restriction_ready': True}), patch('subprocess.run', return_value=result):
+                    with self.assertRaisesRegex(ValueError, 'not active in enforce mode'):
+                        require_profile('privacydiff-test')
+
     @unittest.skipUnless(sys.platform == 'linux', 'Linux symbolic links')
     def test_output_symlink_cannot_satisfy_hash(self):
         contract = self.load()

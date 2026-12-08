@@ -23,5 +23,12 @@ def require_profile(name):
     if not doctor()['restriction_ready']:
         raise ValueError('AppArmor enforcement is unavailable; run privacydiff doctor or use the Ubuntu VM')
     probe = subprocess.run(['aa-exec', '-p', name, '--', '/bin/cat', '/proc/self/attr/current'], capture_output=True, text=True, timeout=10)
-    if probe.returncode or probe.stdout.strip() != f'{name} (enforce)':
+    label = probe.stdout.strip()
+    match = re.fullmatch(r'(.+) \(enforce\)', label)
+    # AppArmor can render the selected profile as a stack with unconfined.
+    # Match complete components, not substrings; retain the enforce-mode check.
+    components = match.group(1).split('//&') if match else []
+    valid = components.count(name) == 1 and all(part in {name, 'unconfined'} for part in components)
+    if probe.returncode or not valid:
         raise ValueError(f'Profile {name} is not active in enforce mode: {probe.stderr.strip() or probe.stdout.strip()}')
+    return label
